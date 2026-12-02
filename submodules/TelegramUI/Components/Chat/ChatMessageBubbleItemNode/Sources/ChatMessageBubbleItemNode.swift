@@ -2169,7 +2169,8 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 needsSummarizeButton = false
             }
             
-            if (item.associatedData.isCopyProtectionEnabled || item.message.isCopyProtected() || item.message.containsSecretMedia) {
+            let ayuAllowForward = AyuGramSettings.shared.current.allowForwardFromRestricted
+            if !ayuAllowForward && (item.associatedData.isCopyProtectionEnabled || item.message.isCopyProtected() || item.message.containsSecretMedia) {
                 if mayHaveSeparateCommentsButton && hasCommentButton(item: item) {
                 } else {
                     needsShareButton = false
@@ -4468,6 +4469,8 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         strongSelf.contentContainersWrapperNode.frame = CGRect(origin: CGPoint(), size: layout.contentSize)
         
         strongSelf.appliedItem = item
+        let isAyuDeletedBubble = item.content.firstMessage.isAyuDeleted && AyuGramSettings.shared.current.semiTransparentDeletedMessages
+        strongSelf.mainContextSourceNode.alpha = isAyuDeletedBubble ? 0.65 : 1.0
         strongSelf.appliedForwardInfo = ChatMessageAppliedForwardInfo(messageId: item.content.firstMessage.id, source: forwardSource, authorSignature: forwardAuthorSignature)
         strongSelf.updateAccessibilityData(accessibilityData)
         strongSelf.disablesComments = disablesComments

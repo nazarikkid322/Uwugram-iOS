@@ -45,6 +45,9 @@ func _internal_applyMaxReadMessageIdInteractively(postbox: Postbox, stateManager
 }
 
 func _internal_applyMaxReadIndexInteractively(transaction: Transaction, stateManager: AccountStateManager, index: MessageIndex) {
+    if !AyuGramSettings.shared.ghost(accountId: nil).sendReadMessages {
+        return
+    }
     // A channel the account is not a member of has no read state on the server
     // (NonMemberChannelReadState.swift): nothing moves locally and no push is queued.
     guard peerKeepsReadState(transaction.getPeer(index.id.peerId)) else {
@@ -261,6 +264,9 @@ func _internal_toggleForumThreadUnreadMarkInteractively(transaction: Transaction
 }
 
 func _internal_markForumThreadAsReadInteractively(transaction: Transaction, network: Network, viewTracker: AccountViewTracker, peerId: PeerId, threadId: Int64) {
+    if !AyuGramSettings.shared.ghost(accountId: nil).sendReadMessages {
+        return
+    }
     guard let peer = transaction.getPeer(peerId) else {
         return
     }

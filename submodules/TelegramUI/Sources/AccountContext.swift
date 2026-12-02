@@ -610,9 +610,14 @@ public final class AccountContextImpl: AccountContext {
             strongSelf.tonGiftStickersPromise.set(.single(stickers))
         })
         
-        self.userLimitsConfigurationDisposable = (self.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId))
-        |> mapToSignal { peer -> Signal<(Bool, EngineConfiguration.UserLimits), NoError> in
-            let isPremium = peer?.isPremium ?? false
+        self.userLimitsConfigurationDisposable = (combineLatest(
+            self.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId)),
+            AyuGramSettings.shared.signal
+            |> map { $0.localPremium }
+            |> distinctUntilChanged
+        )
+        |> mapToSignal { peer, localPremium -> Signal<(Bool, EngineConfiguration.UserLimits), NoError> in
+            let isPremium = (peer?.isPremium ?? false) || localPremium
             return self.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.UserLimits(isPremium: isPremium))
             |> map { userLimits in
                 return (isPremium, userLimits)
@@ -637,9 +642,14 @@ public final class AccountContextImpl: AccountContext {
             self.peerNameColors = PeerNameColors.with(availableReplyColors: availableReplyColors, availableProfileColors: availableProfileColors)
         })
         
-        self.audioTranscriptionTrialDisposable = (self.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId))
-        |> mapToSignal { peer -> Signal<AudioTranscription.TrialState, NoError> in
-            let isPremium = peer?.isPremium ?? false
+        self.audioTranscriptionTrialDisposable = (combineLatest(
+            self.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId)),
+            AyuGramSettings.shared.signal
+            |> map { $0.localPremium }
+            |> distinctUntilChanged
+        )
+        |> mapToSignal { peer, localPremium -> Signal<AudioTranscription.TrialState, NoError> in
+            let isPremium = (peer?.isPremium ?? false) || localPremium
             if isPremium {
                 return .single(AudioTranscription.TrialState(cooldownUntilTime: nil, remainingCount: 1))
             } else {

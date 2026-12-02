@@ -324,7 +324,57 @@ extension ReplayContext {
         deleteEphemeralMessages(transaction: transaction, peerId: peerId, ids: ids)
     }
     
+    private func shouldPreserveAyuDeletedMessage(_ message: Message, settings: AyuGramSettingsSnapshot) -> Bool {
+        if !settings.saveDeletedMessages {
+            return false
+        }
+        if !settings.saveForBots {
+            if let user = transaction.getPeer(message.id.peerId) as? TelegramUser, user.botInfo != nil {
+                return false
+            }
+            if let author = message.author as? TelegramUser, author.botInfo != nil {
+                return false
+            }
+        }
+        return true
+    }
+
+    private func markMessageAsAyuDeleted(_ id: MessageId, timestamp: Int32) {
+        transaction.updateMessage(id, update: { currentMessage in
+            if currentMessage.isAyuDeleted {
+                return .skip
+            }
+            var storeForwardInfo: StoreMessageForwardInfo?
+            if let forwardInfo = currentMessage.forwardInfo {
+                storeForwardInfo = StoreMessageForwardInfo(authorId: forwardInfo.author?.id, sourceId: forwardInfo.source?.id, sourceMessageId: forwardInfo.sourceMessageId, date: forwardInfo.date, authorSignature: forwardInfo.authorSignature, psaType: forwardInfo.psaType, flags: forwardInfo.flags)
+            }
+            var updatedAttributes = currentMessage.attributes
+            updatedAttributes.removeAll(where: { $0 is AutoremoveTimeoutMessageAttribute || $0 is AutoclearTimeoutMessageAttribute })
+            updatedAttributes.append(AyuDeletedMessageAttribute(deletedTimestamp: timestamp))
+            return .update(StoreMessage(id: currentMessage.id, customStableId: nil, globallyUniqueId: currentMessage.globallyUniqueId, groupingKey: currentMessage.groupingKey, threadId: currentMessage.threadId, timestamp: currentMessage.timestamp, flags: StoreMessageFlags(currentMessage.flags), tags: currentMessage.tags, globalTags: currentMessage.globalTags, localTags: currentMessage.localTags, forwardInfo: storeForwardInfo, authorId: currentMessage.author?.id, text: currentMessage.text, attributes: updatedAttributes, media: currentMessage.media))
+        })
+    }
+
     func applyDeleteMessagesWithGlobalIds(_ ids: [Int32]) {
+        let settings = AyuGramSettings.shared.current
+        if settings.saveDeletedMessages {
+            let resolvedIds = transaction.messageIdsForGlobalIds(ids)
+            let nowTimestamp = Int32(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)
+            var idsToDelete: [MessageId] = []
+            for id in resolvedIds {
+                if let existing = transaction.getMessage(id), self.shouldPreserveAyuDeletedMessage(existing, settings: settings) {
+                    self.markMessageAsAyuDeleted(id, timestamp: nowTimestamp)
+                } else {
+                    idsToDelete.append(id)
+                }
+            }
+            if !idsToDelete.isEmpty {
+                _internal_deleteMessages(transaction: transaction, mediaBox: mediaBox, ids: idsToDelete)
+                deletedMessageIds.append(contentsOf: idsToDelete.map { .messageId($0) })
+            }
+            return
+        }
+
         // An id that names no stored message names no chat: the counters that could count it are forgotten.
         let attributed = transaction.messageIdsForGlobalIds(ids).count
         var resourceIds: [MediaResourceId] = []
@@ -341,6 +391,26 @@ extension ReplayContext {
     }
     
     func applyDeleteMessages(_ ids: [MessageId]) {
+        let settings = AyuGramSettings.shared.current
+        if settings.saveDeletedMessages {
+            let nowTimestamp = Int32(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)
+            var idsToDelete: [MessageId] = []
+            for id in ids {
+                if let existing = transaction.getMessage(id), self.shouldPreserveAyuDeletedMessage(existing, settings: settings) {
+                    self.markMessageAsAyuDeleted(id, timestamp: nowTimestamp)
+                } else {
+                    idsToDelete.append(id)
+                }
+            }
+            if !idsToDelete.isEmpty {
+                _internal_deleteMessages(transaction: transaction, mediaBox: mediaBox, ids: idsToDelete, manualAddMessageThreadStatsDifference: { id, add, remove in
+                    self.addMessageThreadStatsDifference(threadKey: id, remove: remove, addedMessagePeer: nil, addedMessageId: nil, isOutgoing: false)
+                })
+                deletedMessageIds.append(contentsOf: idsToDelete.map { .messageId($0) })
+            }
+            return
+        }
+
         _internal_deleteMessages(transaction: transaction, mediaBox: mediaBox, ids: ids, manualAddMessageThreadStatsDifference: { id, add, remove in
             self.addMessageThreadStatsDifference(threadKey: id, remove: remove, addedMessagePeer: nil, addedMessageId: nil, isOutgoing: false)
         })
@@ -373,7 +443,24 @@ extension ReplayContext {
                 generatedEvent = reactionGeneratedEvent(previousMessage.reactionsAttribute, message.reactionsAttribute, message: message, transaction: transaction)
             }
 
-            return .update(mergedServerMessageUpdate(previous: previousMessage, updated: message))
+            var merged = mergedServerMessageUpdate(previous: previousMessage, updated: message)
+            let settings = AyuGramSettings.shared.current
+            let isHiddenEdit = (merged.attributes.first(where: { $0 is EditedMessageAttribute }) as? EditedMessageAttribute)?.isHidden ?? false
+            if settings.saveMessagesHistory && !isHiddenEdit && !previousMessage.text.isEmpty && previousMessage.text != merged.text {
+                var revisions = previousMessage.ayuEditHistory
+                if revisions.last?.text != previousMessage.text {
+                    revisions.append(AyuEditHistoryRevision(
+                        date: previousMessage.editedTime ?? previousMessage.timestamp,
+                        text: previousMessage.text
+                    ))
+                }
+                var updatedAttributes = merged.attributes
+                updatedAttributes.removeAll(where: { $0 is AyuEditHistoryMessageAttribute })
+                updatedAttributes.append(AyuEditHistoryMessageAttribute(revisions: revisions))
+                merged = merged.withUpdatedAttributes(updatedAttributes)
+            }
+
+            return .update(merged)
         })
         // A fetch in flight may be bringing the message with its old content, over the edited one or, with none stored
         // here, instead of it; it stores this edit in its place (Postbox's record of recent edits,

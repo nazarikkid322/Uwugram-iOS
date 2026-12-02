@@ -83,6 +83,12 @@ private enum ThreadReadRequest {
 /// One queued read, pushed until the server has it (a transient error asked again with the backoff), then dropped; a
 /// definite answer, or a chat or sub-peer that is not stored or cannot be named, drops it, logged.
 private func pushThreadRead(postbox: Postbox, network: Network, item: PendingThreadReads.Item) -> Signal<Never, NoError> {
+    if !AyuGramSettings.shared.ghost(accountId: nil).sendReadMessages {
+        return postbox.transaction { transaction -> Void in
+            removePendingThreadRead(transaction: transaction, item: item)
+        }
+        |> ignoreValues
+    }
     let peerId = PeerId(item.peerId)
     return postbox.transaction { transaction -> ThreadReadRequest? in
         guard let peer = transaction.getPeer(peerId), let inputPeer = apiInputPeer(peer) else {

@@ -49,6 +49,7 @@ class BazelCommandLine:
         self.continue_on_error = False
         self.show_actions = False
         self.enable_sandbox = False
+        self.disable_extensions = False
         self.disable_provisioning_profiles = False
         self.profile_swift = False
         self.embed_watch_app = False
@@ -141,6 +142,9 @@ class BazelCommandLine:
 
     def set_split_swiftmodules(self, value):
         self.split_submodules = value
+
+    def set_disable_extensions(self):
+        self.disable_extensions = True
 
     def set_disable_provisioning_profiles(self):
         self.disable_provisioning_profiles = True
@@ -306,6 +310,9 @@ class BazelCommandLine:
 
         if self.enable_sandbox:
             combined_arguments += ['--spawn_strategy=sandboxed']
+
+        if self.disable_extensions:
+            combined_arguments += ['--//Telegram:disableExtensions']
 
         if self.disable_provisioning_profiles:
             combined_arguments += ['--//Telegram:disableProvisioningProfiles']
@@ -499,8 +506,11 @@ def resolve_configuration(base_path, bazel_command_line: BazelCommandLine, argum
         additional_codesigning_output_path=additional_codesigning_output_path
     )
     if codesigning_data.aps_environment is None:
-        print('Could not find a valid aps-environment entitlement in the provided provisioning profiles')
-        sys.exit(1)
+        if getattr(arguments, 'disableProvisioningProfiles', False):
+            codesigning_data.aps_environment = ''
+        else:
+            print('Could not find a valid aps-environment entitlement in the provided provisioning profiles')
+            sys.exit(1)
 
     if bazel_command_line is not None:
         build_configuration.write_to_variables_file(bazel_path=bazel_command_line.bazel, use_xcode_managed_codesigning=codesigning_data.use_xcode_managed_codesigning, aps_environment=codesigning_data.aps_environment, path=configuration_repository_path + '/variables.bzl', has_widget_runtime_profile=os.path.exists(provisioning_path + '/WidgetRuntime.mobileprovision'))
@@ -672,6 +682,11 @@ def build(bazel, arguments):
     bazel_command_line.set_profile_swift(arguments.profileSwift)
 
     bazel_command_line.set_split_swiftmodules(arguments.enableParallelSwiftmoduleGeneration)
+
+    if arguments.disableExtensions:
+        bazel_command_line.set_disable_extensions()
+    if arguments.disableProvisioningProfiles:
+        bazel_command_line.set_disable_provisioning_profiles()
 
     bazel_command_line.invoke_build()
 
@@ -1180,6 +1195,18 @@ if __name__ == '__main__':
         type=str,
         help='Codesigning identity (SHA1 hash) for the watch app.',
         metavar='identity'
+    )
+    buildParser.add_argument(
+        '--disableExtensions',
+        action='store_true',
+        default=False,
+        help='Build the app without app extensions (minimal IPA for sideloading).'
+    )
+    buildParser.add_argument(
+        '--disableProvisioningProfiles',
+        action='store_true',
+        default=False,
+        help='Build without embedding provisioning profiles.'
     )
     buildParser.add_argument(
         '--watchProvisioningProfile',

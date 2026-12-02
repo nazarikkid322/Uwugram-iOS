@@ -106,11 +106,16 @@ final class FeedSponsoredMessagesContextImpl {
             guard let self else {
                 return
             }
+            if AyuGramSettings.shared.current.disableAds {
+                self.isCacheLoaded = true
+                self.statePromise.set(FeedSponsoredMessagesContext.State(firstAfterPosts: nil, postsBetween: nil, messages: [], generation: 0))
+                return
+            }
             self.cache = cache
             self.isCacheLoaded = true
             self.publishCacheIfFresh()
         }))
-        if !requestsHeld {
+        if !requestsHeld && !AyuGramSettings.shared.current.disableAds {
             self.publishCacheIfFresh()
             self.startRequest()
         }

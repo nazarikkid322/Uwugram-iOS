@@ -17,6 +17,7 @@ import AvatarNode
 import PeerNameColorItem
 import BoostLevelIconComponent
 import PeerInfoData
+import UndoUI
 
 private let enabledPublicBioEntities: EnabledEntityTypes = [.allUrl, .mention, .hashtag]
 private let enabledPrivateBioEntities: EnabledEntityTypes = [.internalUrl, .mention, .hashtag]
@@ -97,6 +98,24 @@ func infoItems(
         interaction.openBirthdayContextMenu(node, gesture)
     }
     
+    let peerIdDisplay = AyuGramSettings.shared.current.peerIdDisplay
+    if let peer = data.peer, let formattedPeerId = ayuGramFormattedPeerId(peer.id, display: peerIdDisplay) {
+        let ayuPeerIdItemId = 999999
+        items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(
+            id: ayuPeerIdItemId,
+            label: "ID",
+            text: formattedPeerId,
+            textColor: .accent,
+            action: { _, _ in
+                UIPasteboard.general.string = formattedPeerId
+                interaction.getController()?.present(UndoOverlayController(presentationData: presentationData, content: .copy(text: "ID copied: \(formattedPeerId)"), elevatedLayout: false, animateInAsReplacement: false, action: { _ in return false }), in: .current)
+            },
+            requestLayout: { animated in
+                interaction.requestLayout(animated)
+            }
+        ))
+    }
+
     if case let .user(user) = data.peer {
         let ItemCallList = 1000
         let ItemPersonalChannelHeader = 2000
@@ -1007,7 +1026,25 @@ func editingItems(data: PeerInfoScreenData?, boostStatus: ChannelBoostStatus?, s
     let welcomeMessagesLabel: PeerInfoScreenDisclosureItem.Label = .text(data?.firstWelcomeMessageText ?? presentationData.strings.WelcomeMessages_Off)
     
     if let data = data {
-        if case let .user(user) = data.peer {
+        let peerIdDisplay = AyuGramSettings.shared.current.peerIdDisplay
+    if let peer = data.peer, let formattedPeerId = ayuGramFormattedPeerId(peer.id, display: peerIdDisplay) {
+        let ayuPeerIdItemId = 999999
+        items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(
+            id: ayuPeerIdItemId,
+            label: "ID",
+            text: formattedPeerId,
+            textColor: .accent,
+            action: { _, _ in
+                UIPasteboard.general.string = formattedPeerId
+                interaction.getController()?.present(UndoOverlayController(presentationData: presentationData, content: .copy(text: "ID copied: \(formattedPeerId)"), elevatedLayout: false, animateInAsReplacement: false, action: { _ in return false }), in: .current)
+            },
+            requestLayout: { animated in
+                interaction.requestLayout(animated)
+            }
+        ))
+    }
+
+    if case let .user(user) = data.peer {
             let ItemNote: AnyHashable = AnyHashable("note_edit")
             let ItemNoteInfo = 1
             

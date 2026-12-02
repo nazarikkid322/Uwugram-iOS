@@ -610,7 +610,9 @@ public class ChatMessageDateAndStatusNode: ASDisplayNode {
             if arguments.edited {
                 if let useEditedTimestamp = arguments.context.getAppConfigValue("message_primary_edited_date") as? Bool, useEditedTimestamp {
                 } else {
-                    updatedDateText = "\(arguments.presentationData.strings.Conversation_MessageEditedLabel) \(updatedDateText)"
+                    let customMark = AyuGramSettings.shared.current.editedMark.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let editedLabel = customMark.isEmpty ? arguments.presentationData.strings.Conversation_MessageEditedLabel : customMark
+                    updatedDateText = "\(editedLabel) \(updatedDateText)"
                 }
             }
             if let impressionCount = arguments.impressionCount {

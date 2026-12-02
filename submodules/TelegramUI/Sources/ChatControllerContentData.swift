@@ -969,9 +969,11 @@ extension ChatControllerImpl {
                             }
                         }
                         if let cachedUserData = peerView.cachedData as? CachedUserData {
-                            copyProtectionEnabled = cachedUserData.flags.contains(.copyProtectionEnabled) || cachedUserData.flags.contains(.myCopyProtectionEnabled)
+                            if !AyuGramSettings.shared.current.allowForwardFromRestricted {
+                                copyProtectionEnabled = cachedUserData.flags.contains(.copyProtectionEnabled) || cachedUserData.flags.contains(.myCopyProtectionEnabled)
+                            }
                             myCopyProtectionEnabled = cachedUserData.flags.contains(.myCopyProtectionEnabled)
-                        } else {
+                        } else if !AyuGramSettings.shared.current.allowForwardFromRestricted {
                             copyProtectionEnabled = peer.isCopyProtectionEnabled
                         }
                         if let cachedGroupData = peerView.cachedData as? CachedGroupData {
@@ -1478,7 +1480,9 @@ extension ChatControllerImpl {
                     var disallowedGifts: TelegramDisallowedGifts?
                     var isManagedBot = false
                     if let peer = peerView.peers[peerView.peerId] {
-                        copyProtectionEnabled = peer.isCopyProtectionEnabled
+                        if !AyuGramSettings.shared.current.allowForwardFromRestricted {
+                            copyProtectionEnabled = peer.isCopyProtectionEnabled
+                        }
                         if let cachedData = peerView.cachedData as? CachedUserData {
                             isManagedBot = cachedData.botManagerId != nil
                             gramAddress = cachedData.gramAddress

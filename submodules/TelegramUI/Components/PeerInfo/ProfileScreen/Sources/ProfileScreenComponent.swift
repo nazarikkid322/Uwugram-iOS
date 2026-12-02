@@ -28,6 +28,7 @@ import PeerNameColorItem
 import BoostLevelIconComponent
 import ProfileMotion
 import ProfileMusicAnalysis
+import UndoUI
 import PeerInfoAvatarListNode
 import PeerAvatarGalleryUI
 import PhoneNumberFormat
@@ -1358,8 +1359,27 @@ final class ProfileScreenComponent: Component {
                 }
                 // The rows' text is built in the sentinel colours, the same in both looks; the cards draw it in `cardColors`
                 // as layers whose colours animate on the look switch (`ProfileInfoRowView.tinted`).
-                let infoRows = ProfileScreenComponent.infoRows(content.infoRows, rowContext: snapshot.rowContext, textContext: textContext, strings: environment.strings, colors: .textSentinels)
+                var infoRows = ProfileScreenComponent.infoRows(content.infoRows, rowContext: snapshot.rowContext, textContext: textContext, strings: environment.strings, colors: .textSentinels)
                 var infoInteractions = Dictionary(infoRows.map { ($0.row.id, $0.interaction) }, uniquingKeysWith: { first, _ in first })
+                if let peerId = component.data?.peer?.id,
+                   let formattedPeerId = ayuGramFormattedPeerId(peerId, display: AyuGramSettings.shared.current.peerIdDisplay) {
+                    let ayuRow = ProfileInfoCardView.Row(
+                        id: "ayuPeerId",
+                        label: "ID",
+                        rightLabel: nil,
+                        value: NSAttributedString(string: formattedPeerId, attributes: ProfileInfoCardView.valueAttributes(color: ProfileInfoCardView.Colors.textSentinels.accentAction)),
+                        extra: nil,
+                        icon: nil,
+                        collapse: nil,
+                        handleSpoilers: false,
+                        hasTap: true,
+                        hasMenu: false,
+                        accessibilityLabel: "ID, \(formattedPeerId)",
+                        accessibilityMoreLabel: environment.strings.Common_More,
+                        iconAccessibilityLabel: nil
+                    )
+                    infoRows.insert((row: ayuRow, interaction: ProfileRowInteraction(tap: .none, menu: [])), at: 0)
+                }
                 let infoRowHeights = self.infoCardView.measure(rows: infoRows.map(\.row), width: cardWidth, context: component.context, theme: theme, colors: cardColors, transition: transition)
                 let encryptionKeyImage = component.data?.encryptionKeyFingerprint.flatMap { secretChatKeyImage($0, size: CGSize(width: 24.0, height: 24.0)) }
                 // The cards after the info card, as the stack draws them; their rows keep the info card's and the actions'
@@ -4033,6 +4053,14 @@ final class ProfileScreenComponent: Component {
         }
 
         private func infoRowTapped(_ id: String, view: UIView) {
+            if id == "ayuPeerId",
+               let component = self.component,
+               let peerId = component.data?.peer?.id,
+               let formattedPeerId = ayuGramFormattedPeerId(peerId, display: AyuGramSettings.shared.current.peerIdDisplay) {
+                UIPasteboard.general.string = formattedPeerId
+                self.controller?.present(UndoOverlayController(presentationData: component.presentationData, content: .copy(text: "ID copied: \(formattedPeerId)"), elevatedLayout: false, animateInAsReplacement: false, action: { _ in return false }), in: .current)
+                return
+            }
             guard let controller = self.controller, let interaction = self.infoInteractions[id] else {
                 return
             }

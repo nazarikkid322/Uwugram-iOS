@@ -559,7 +559,7 @@ public extension Message {
         }
     }
     
-    func isCopyProtected() -> Bool {
+    func isServerCopyProtected() -> Bool {
         if self.flags.contains(.CopyProtected) {
             return true
         } else if let group = self.peers[self.id.peerId] as? TelegramGroup, group.flags.contains(.copyProtectionEnabled) {
@@ -569,6 +569,13 @@ public extension Message {
         } else {
             return false
         }
+    }
+
+    func isCopyProtected() -> Bool {
+        if AyuGramSettings.shared.current.allowForwardFromRestricted {
+            return false
+        }
+        return self.isServerCopyProtected()
     }
     
     func isSensitiveContent(platform: String, contentSettings: ContentSettings) -> Bool {

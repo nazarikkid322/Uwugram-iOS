@@ -257,6 +257,17 @@ public func stringForMessageTimestampStatus(
             dateText = "\(authorTitle), \(dateText)"
         }
     }
+
+    let ayuSettings = AyuGramSettings.shared.current
+    if message.isAyuBurnt {
+        dateText = "🔥 \(dateText)"
+    }
+    if message.isAyuDeleted {
+        let mark = ayuSettings.deletedMark.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !mark.isEmpty {
+            dateText = "\(mark) \(dateText)"
+        }
+    }
     
     return dateText
 }

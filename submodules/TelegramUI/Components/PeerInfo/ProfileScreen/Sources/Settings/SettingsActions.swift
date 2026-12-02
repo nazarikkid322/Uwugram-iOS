@@ -39,6 +39,7 @@ enum SettingsDestination {
     case passwordSetup
     case dataAndStorage
     case appearance
+    case ayuGram
     case language
     case premium
     case premiumGift
@@ -210,6 +211,8 @@ extension SettingsScreen {
             self.trimPush(dataAndStorageController(context: context))
         case .appearance:
             self.trimPush(themeSettingsController(context: context))
+        case .ayuGram:
+            self.trimPush(ayuGramSettingsController(context: context))
         case .language:
             self.trimPush(LocalizationListController(context: context))
         case .premium:

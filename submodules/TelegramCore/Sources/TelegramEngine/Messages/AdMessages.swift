@@ -145,7 +145,7 @@ private class AdMessagesHistoryContextImpl {
 
         self.stateValue = State(interPostInterval: nil, messages: [])
 
-        if messageId == nil {
+        if messageId == nil && !AyuGramSettings.shared.current.disableAds {
             self.state.set(CachedState.getCached(postbox: account.postbox, peerId: peerId)
             |> mapToSignal { cachedState -> Signal<State, NoError> in
                 if let cachedState = cachedState, cachedState.timestamp >= Int32(Date().timeIntervalSince1970) - 5 * 60 {
@@ -171,6 +171,11 @@ private class AdMessagesHistoryContextImpl {
     }
     
     func activate() {
+        if AyuGramSettings.shared.current.disableAds {
+            self.isActivated = true
+            self.stateValue = State(interPostInterval: nil, messages: [])
+            return
+        }
         if self.isActivated {
             return
         }
@@ -211,7 +216,7 @@ private class AdMessagesHistoryContextImpl {
 
                         let parsedMessages = sponsoredMessageEntries(messages, mediaPeerId: peerId)
 
-                        if messageId == nil {
+                        if messageId == nil && !AyuGramSettings.shared.current.disableAds {
                             CachedState.setCached(transaction: transaction, peerId: peerId, state: CachedState(timestamp: Int32(Date().timeIntervalSince1970), interPostInterval: postsBetween, messages: parsedMessages))
                         }
                         

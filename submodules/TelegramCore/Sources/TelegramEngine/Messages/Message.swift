@@ -287,4 +287,16 @@ public extension EngineMessage {
     var sourceAuthorInfo: SourceAuthorInfoMessageAttribute? {
         return self._asMessage().sourceAuthorInfo
     }
+
+    var isAyuDeleted: Bool {
+        return self._asMessage().isAyuDeleted
+    }
+
+    var ayuEditHistory: [AyuEditHistoryRevision] {
+        return self._asMessage().ayuEditHistory
+    }
+
+    var isAyuBurnt: Bool {
+        return self._asMessage().isAyuBurnt
+    }
 }

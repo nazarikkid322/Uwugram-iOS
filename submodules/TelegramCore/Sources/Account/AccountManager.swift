@@ -252,6 +252,10 @@ private var declaredEncodables: Void = {
     declareEncodable(ScheduledRepeatAttribute.self, f: { ScheduledRepeatAttribute(decoder: $0) })
     declareEncodable(SummarizationMessageAttribute.self, f: { SummarizationMessageAttribute(decoder: $0) })
     declareEncodable(GuestChatMessageAttribute.self, f: { GuestChatMessageAttribute(decoder: $0) })
+    declareEncodable(AyuDeletedMessageAttribute.self, f: { AyuDeletedMessageAttribute(decoder: $0) })
+    declareEncodable(AyuEditHistoryRevision.self, f: { AyuEditHistoryRevision(decoder: $0) })
+    declareEncodable(AyuEditHistoryMessageAttribute.self, f: { AyuEditHistoryMessageAttribute(decoder: $0) })
+    declareEncodable(AyuBurntMessageAttribute.self, f: { AyuBurntMessageAttribute(decoder: $0) })
     return
 }()
 

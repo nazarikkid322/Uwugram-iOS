@@ -16,8 +16,16 @@ public extension EmojiPagerContentComponent {
         if premiumIfSavedMessages, let chatPeerId = chatPeerId, chatPeerId == context.account.peerId {
             hasPremium = .single(true)
         } else {
-            hasPremium = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId))
-            |> map { peer -> Bool in
+            hasPremium = combineLatest(
+                context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId)),
+                AyuGramSettings.shared.signal
+                |> map { $0.localPremium }
+                |> distinctUntilChanged
+            )
+            |> map { peer, localPremium -> Bool in
+                if localPremium {
+                    return true
+                }
                 guard case let .user(user) = peer else {
                     return false
                 }

@@ -139,6 +139,9 @@ private func syncCorePeerReadPush(postbox: Postbox, network: Network, peerId: Pe
             return .single(.pushed(content: SyncCoreReadStateAnswerBox(.nothing)))
         }
         let pushed = SyncCoreReadStateAnswerBox(.pushed(namespace: namespace, state: readState))
+        if !AyuGramSettings.shared.ghost(accountId: nil).sendReadMessages {
+            return .single(.pushed(content: pushed))
+        }
         let sent: Signal<Void, SyncCoreRequestError>
         if peerId.namespace == Namespaces.Peer.SecretChat {
             // A read date of zero (nothing read yet, or a push no read accompanied) is not one the server takes
@@ -279,6 +282,9 @@ private enum SyncCoreThreadReadRequest {
 /// `messages.readDiscussion` otherwise (`PendingThreadReads.swift`). A chat or sub-peer that is not stored or cannot be
 /// named is a definite answer (the old path drops it, logged).
 private func syncCoreThreadReadPush(postbox: Postbox, network: Network, peerId: PeerId, threadId: Int64, maxId: Int32) -> Signal<SyncCoreReadStateAnswer, NoError> {
+    if !AyuGramSettings.shared.ghost(accountId: nil).sendReadMessages {
+        return .single(.pushed(content: SyncCoreReadStateAnswerBox(.threadPushed(maxId: maxId))))
+    }
     return postbox.transaction { transaction -> SyncCoreThreadReadRequest? in
         guard let peer = transaction.getPeer(peerId), let inputPeer = apiInputPeer(peer) else {
             return nil

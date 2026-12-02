@@ -312,6 +312,12 @@ public extension TelegramEngine {
             return _internal_deleteMessages(transaction: transaction, mediaBox: self.account.postbox.mediaBox, ids: ids, deleteMedia: true, manualAddMessageThreadStatsDifference: nil)
         }
 
+        public func deleteAyuSavedMessages(messageIds: [EngineMessage.Id]) -> Signal<Void, NoError> {
+            return self.account.postbox.transaction { transaction -> Void in
+                _internal_deleteMessages(transaction: transaction, mediaBox: self.account.postbox.mediaBox, ids: messageIds, deleteMedia: true, manualAddMessageThreadStatsDifference: nil)
+            }
+        }
+
         /// The resources of every outgoing message not sent yet (pending or failed, in all chats): a resend reads a
         /// local resource from its source again, so a cleanup of local files keeps these.
         public func unsentAndFailedMessageResources() -> Signal<[EngineMediaResource], NoError> {

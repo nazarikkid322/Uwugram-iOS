@@ -852,7 +852,8 @@ public final class AccountViewTracker {
                             guard let peer = transaction.getPeer(peerId), let inputPeer = apiInputPeer(peer) else {
                                 return .complete()
                             }
-                            return account.network.request(Api.functions.messages.getMessagesViews(peer: inputPeer, id: messageIds.map { $0.id }, increment: .boolTrue))
+                            let incrementViews: Api.Bool = AyuGramSettings.shared.ghost(accountId: accountPeerId.toInt64()).sendReadMessages ? .boolTrue : .boolFalse
+                            return account.network.request(Api.functions.messages.getMessagesViews(peer: inputPeer, id: messageIds.map { $0.id }, increment: incrementViews))
                             |> map(Optional.init)
                             |> `catch` { _ -> Signal<Api.messages.MessageViews?, NoError> in
                                 return .single(nil)
@@ -1022,6 +1023,9 @@ public final class AccountViewTracker {
                     self.nextSeenLiveLocationDisposableId += 1
                     
                     if let account = self.account {
+                        if !AyuGramSettings.shared.ghost(accountId: account.peerId.toInt64()).sendReadMessages {
+                            continue
+                        }
                         let signal = (account.postbox.transaction { transaction -> Signal<Void, NoError> in
                             if let peer = transaction.getPeer(peerId), let inputPeer = apiInputPeer(peer) {
                                 let request: Signal<Bool, MTRpcError>

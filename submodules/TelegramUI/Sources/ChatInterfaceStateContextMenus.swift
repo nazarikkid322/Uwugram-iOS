@@ -2377,6 +2377,67 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
         }
         let showsBubblelessInfoRows = !chatPresentationInterfaceState.bubbleCorners.bubbleMode && chatMessageBubblelessMenuShowsInfoRows(bubbleMode: false, isMessageOptions: isMessageOptions, incoming: message.effectivelyIncoming(context.account.peerId), isAd: message.adAttribute != nil, isService: chatMessageMediaKind(message) == .service)
         
+        let ayuRevisions = message.ayuEditHistory
+        if !ayuRevisions.isEmpty {
+            actions.append(.action(ContextMenuActionItem(text: "Edit History (\(ayuRevisions.count))", icon: { theme in
+                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Edit"), color: theme.contextMenu.primaryColor)
+            }, action: { _, f in
+                let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+                var lines: [String] = []
+                for (index, rev) in ayuRevisions.enumerated() {
+                    let dateStr = stringForMessageTimestamp(timestamp: rev.date, dateTimeFormat: presentationData.dateTimeFormat)
+                    lines.append("[\(index + 1)] \(dateStr):\n\(rev.text)")
+                }
+                if !message.text.isEmpty {
+                    let curDateStr = stringForMessageTimestamp(timestamp: message.editedTime ?? message.timestamp, dateTimeFormat: presentationData.dateTimeFormat)
+                    lines.append("[Current] \(curDateStr):\n\(message.text)")
+                }
+                let fullHistoryText = lines.joined(separator: "\n\n")
+                f(.default)
+                Queue.mainQueue().after(0.15) {
+                    controllerInteraction.presentController(textAlertController(
+                        context: context,
+                        title: "Edit History",
+                        text: fullHistoryText,
+                        actions: [
+                            TextAlertAction(type: .genericAction, title: "Copy Latest Previous", action: {
+                                if let latest = ayuRevisions.last {
+                                    UIPasteboard.general.string = latest.text
+                                }
+                            }),
+                            TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})
+                        ],
+                        actionLayout: .vertical
+                    ), nil)
+                }
+            })))
+        }
+        if message.isAyuDeleted {
+            actions.append(.action(ContextMenuActionItem(text: "Remove Saved Deleted", textColor: .destructive, icon: { theme in
+                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Delete"), color: theme.contextMenu.destructiveColor)
+            }, action: { _, f in
+                let _ = context.engine.messages.deleteAyuSavedMessages(messageIds: [message.id]).startStandalone()
+                f(.default)
+            })))
+        }
+
+        if let author = message.author, author.id != context.account.peerId, author.id != message.id.peerId {
+            let authorId = author.id.toInt64()
+            let isShadowBanned = AyuGramSettings.shared.current.isShadowBanned(authorId)
+            actions.append(.action(ContextMenuActionItem(text: isShadowBanned ? "Unshadowban User" : "Shadowban User", icon: { theme in
+                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Restrict"), color: theme.contextMenu.primaryColor)
+            }, action: { _, f in
+                AyuGramSettings.shared.update { settings in
+                    if isShadowBanned {
+                        settings.shadowBanIds.removeAll(where: { $0 == authorId })
+                    } else if !settings.shadowBanIds.contains(authorId) {
+                        settings.shadowBanIds.append(authorId)
+                    }
+                }
+                f(.default)
+            })))
+        }
+
         if isEdited {
             if !actions.isEmpty {
                 actions.insert(.separator, at: 0)
@@ -2652,6 +2713,9 @@ func chatAvailableMessageActionsImpl(engine: TelegramEngine, accountPeerId: Engi
         }
         
         func isPeerCopyProtected(_ peerId: EnginePeer.Id) -> Bool? {
+            if AyuGramSettings.shared.current.allowForwardFromRestricted {
+                return nil
+            }
             let copyProtection = copyProtectionMap[peerId]
             let myCopyProtection = myCopyProtectionMap[peerId]
             if copyProtection == true || myCopyProtection == true {
@@ -2686,7 +2750,8 @@ func chatAvailableMessageActionsImpl(engine: TelegramEngine, accountPeerId: Engi
                     }
                 }
                 
-                if message.isCopyProtected() || message.containsSecretMedia {
+                let allowAyuForward = AyuGramSettings.shared.current.allowForwardFromRestricted
+                if message.isCopyProtected() || (message.containsSecretMedia && !allowAyuForward) {
                     isCopyProtected = true
                 }
                 
@@ -2807,8 +2872,8 @@ func chatAvailableMessageActionsImpl(engine: TelegramEngine, accountPeerId: Engi
                                 banPeer = nil
                             }
                         }
-                        if !message.containsSecretMedia && !isAction && !isShareProtected {
-                            if message.id.peerId.namespace != Namespaces.Peer.SecretChat && !message.isCopyProtected() {
+                        if (!message.containsSecretMedia || allowAyuForward) && !isAction && !isShareProtected {
+                            if (message.id.peerId.namespace != Namespaces.Peer.SecretChat || allowAyuForward) && !message.isCopyProtected() {
                                 if !(message.flags.isSending || message.flags.contains(.Failed)) {
                                     optionsMap[id]!.insert(.forward)
                                 }
@@ -2823,7 +2888,7 @@ func chatAvailableMessageActionsImpl(engine: TelegramEngine, accountPeerId: Engi
                             }
                         }
                     } else if let group = peer as? TelegramGroup {
-                        if message.id.peerId.namespace != Namespaces.Peer.SecretChat && !message.containsSecretMedia {
+                        if (message.id.peerId.namespace != Namespaces.Peer.SecretChat || allowAyuForward) && (!message.containsSecretMedia || allowAyuForward) {
                             if !isAction && !message.isCopyProtected() && !isShareProtected {
                                 if !(message.flags.isSending || message.flags.contains(.Failed)) {
                                     optionsMap[id]!.insert(.forward)
@@ -2843,7 +2908,7 @@ func chatAvailableMessageActionsImpl(engine: TelegramEngine, accountPeerId: Engi
                             optionsMap[id]!.insert(.report)
                         }
                     } else if let user = peer as? TelegramUser {
-                        if !isScheduled && message.id.peerId.namespace != Namespaces.Peer.SecretChat && !message.containsSecretMedia && !isAction && !message.id.peerId.isReplies && !message.isCopyProtected() && !isShareProtected {
+                        if !isScheduled && (message.id.peerId.namespace != Namespaces.Peer.SecretChat || allowAyuForward) && (!message.containsSecretMedia || allowAyuForward) && !isAction && !message.id.peerId.isReplies && !message.isCopyProtected() && !isShareProtected {
                             if !(message.flags.isSending || message.flags.contains(.Failed)) {
                                 optionsMap[id]!.insert(.forward)
                             }

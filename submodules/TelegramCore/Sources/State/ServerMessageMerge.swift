@@ -41,5 +41,23 @@ func mergedServerMessageUpdate(previous previousMessage: Message, updated messag
         updatedMedia = previousMessage.media
     }
 
+    if let deletedAttribute = previousMessage.attributes.first(where: { $0 is AyuDeletedMessageAttribute }),
+       !updatedAttributes.contains(where: { $0 is AyuDeletedMessageAttribute }) {
+        updatedAttributes.append(deletedAttribute)
+    }
+    if let editHistoryAttribute = previousMessage.attributes.first(where: { $0 is AyuEditHistoryMessageAttribute }),
+       !updatedAttributes.contains(where: { $0 is AyuEditHistoryMessageAttribute }) {
+        updatedAttributes.append(editHistoryAttribute)
+    }
+    if let burntAttribute = previousMessage.attributes.first(where: { $0 is AyuBurntMessageAttribute }) {
+        if !updatedAttributes.contains(where: { $0 is AyuBurntMessageAttribute }) {
+            updatedAttributes.append(burntAttribute)
+        }
+        if updatedMedia.contains(where: { $0 is TelegramMediaExpiredContent }) && !previousMessage.media.contains(where: { $0 is TelegramMediaExpiredContent }) {
+            updatedMedia = previousMessage.media
+            updatedAttributes.removeAll(where: { $0 is AutoclearTimeoutMessageAttribute || $0 is AutoremoveTimeoutMessageAttribute })
+        }
+    }
+
     return message.withUpdatedLocalTags(updatedLocalTags).withUpdatedFlags(updatedFlags).withUpdatedAttributes(updatedAttributes).withUpdatedMedia(updatedMedia)
 }

@@ -168,6 +168,22 @@ func chatHistoryEntriesForView(
         }
     }
     
+    let ayuSettings = AyuGramSettings.shared.current
+    var ayuDialogPeer: Peer?
+    for entry in view.additionalData {
+        if case let .peer(_, peer) = entry {
+            ayuDialogPeer = peer
+            break
+        }
+    }
+    let ayuIsBroadcastChannel: Bool
+    if let channel = ayuDialogPeer as? TelegramChannel, case .broadcast = channel.info {
+        ayuIsBroadcastChannel = true
+    } else {
+        ayuIsBroadcastChannel = false
+    }
+    let ayuDialogId: Int64 = location.peerId?.toInt64() ?? ayuDialogPeer?.id.toInt64() ?? 0
+
     var count = 0
     loop: for entry in view.entries {
         var message = entry.message.withAppliedEphemeralReplacementMessage()
@@ -180,6 +196,16 @@ func chatHistoryEntriesForView(
         
         if pendingRemovedMessages.contains(message.id) {
             continue
+        }
+
+        if ayuDialogId != 0 && AyuGramFilterEngine.shared.shouldHideMessage(
+            message,
+            accountPeerId: context.account.peerId,
+            dialogId: ayuDialogId,
+            isBroadcastChannel: ayuIsBroadcastChannel,
+            settings: ayuSettings
+        ) {
+            continue loop
         }
         
         if case let .replyThread(replyThreadMessage) = location, replyThreadMessage.isForumPost {

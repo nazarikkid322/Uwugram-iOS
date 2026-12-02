@@ -141,7 +141,7 @@ extension ChatControllerImpl {
                         
                         strongController.dismiss()
                         
-                        var result: [EnqueueMessage] = []
+                        var resultPrefix: [EnqueueMessage] = []
                         if messageText.string.count > 0 {
                             let inputText = convertMarkdownToAttributes(messageText)
                             for text in breakChatInputText(trimChatInputText(inputText)) {
@@ -151,17 +151,10 @@ extension ChatControllerImpl {
                                     if !entities.isEmpty {
                                         attributes.append(TextEntitiesMessageAttribute(entities: entities))
                                     }
-                                    result.append(.message(text: text.string, attributes: attributes, inlineStickers: [:], mediaReference: nil, threadId: strongSelf.chatLocation.threadId, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: []))
+                                    resultPrefix.append(.message(text: text.string, attributes: attributes, inlineStickers: [:], mediaReference: nil, threadId: strongSelf.chatLocation.threadId, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: []))
                                 }
                             }
                         }
-                        
-                        var attributes: [EngineMessage.Attribute] = []
-                        attributes.append(ForwardOptionsMessageAttribute(hideNames: forwardOptions?.hideNames == true, hideCaptions: forwardOptions?.hideCaptions == true))
-                        
-                        result.append(contentsOf: messages.map { message -> EnqueueMessage in
-                            return .forward(source: message.id, threadId: nil, grouping: .auto, attributes: attributes, correlationId: nil)
-                        })
                         
                         let commit: ([EnqueueMessage]) -> Void = { result in
                             guard let strongSelf = self else {
@@ -313,23 +306,43 @@ extension ChatControllerImpl {
                             })
                         }
                         
-                        switch mode {
-                        case .generic:
-                            commit(result)
-                        case .silent:
-                            let transformedMessages = strongSelf.transformEnqueueMessages(result, silentPosting: true)
-                            commit(transformedMessages)
-                        case .schedule:
-                            strongSelf.presentScheduleTimePicker(completion: { [weak self] timeResult in
-                                if let strongSelf = self {
-                                    let transformedMessages = strongSelf.transformEnqueueMessages(result, silentPosting: timeResult.silentPosting, scheduleTime: timeResult.time, repeatPeriod: timeResult.repeatPeriod)
-                                    commit(transformedMessages)
-                                }
-                            })
-                        case .whenOnline:
-                            let transformedMessages = strongSelf.transformEnqueueMessages(result, silentPosting: strongSelf.presentationInterfaceState.interfaceState.silentPosting, scheduleTime: scheduleWhenOnlineTimestamp)
-                            commit(transformedMessages)
+                        let sourcePeerIds = Array(Set(messages.map { $0.id.peerId }))
+                        let copyProtectionsSignal = context.engine.data.get(
+                            EngineDataMap(sourcePeerIds.map(TelegramEngine.EngineData.Item.Peer.CopyProtectionEnabled.init(id:))),
+                            EngineDataMap(sourcePeerIds.map(TelegramEngine.EngineData.Item.Peer.MyCopyProtectionEnabled.init(id:)))
+                        )
+                        let _ = (copyProtectionsSignal
+                        |> mapToSignal { copyMap, myCopyMap -> Signal<[EnqueueMessage], NoError> in
+                            let forceAyuForward = copyMap.values.contains(true) || myCopyMap.values.contains(true)
+                            return context.engine.messages.prepareAyuForwardEnqueueMessages(
+                                messages: messages,
+                                hideNames: forwardOptions?.hideNames == true,
+                                hideCaptions: forwardOptions?.hideCaptions == true,
+                                forceAyuForward: forceAyuForward
+                            )
                         }
+                        |> map { preparedMessages -> [EnqueueMessage] in
+                            return resultPrefix + preparedMessages
+                        }
+                        |> deliverOnMainQueue).startStandalone(next: { result in
+                            switch mode {
+                            case .generic:
+                                commit(result)
+                            case .silent:
+                                let transformedMessages = strongSelf.transformEnqueueMessages(result, silentPosting: true)
+                                commit(transformedMessages)
+                            case .schedule:
+                                strongSelf.presentScheduleTimePicker(completion: { [weak self] timeResult in
+                                    if let strongSelf = self {
+                                        let transformedMessages = strongSelf.transformEnqueueMessages(result, silentPosting: timeResult.silentPosting, scheduleTime: timeResult.time, repeatPeriod: timeResult.repeatPeriod)
+                                        commit(transformedMessages)
+                                    }
+                                })
+                            case .whenOnline:
+                                let transformedMessages = strongSelf.transformEnqueueMessages(result, silentPosting: strongSelf.presentationInterfaceState.interfaceState.silentPosting, scheduleTime: scheduleWhenOnlineTimestamp)
+                                commit(transformedMessages)
+                            }
+                        })
                     }
                     
                     if totalAmount.value > 0 {
